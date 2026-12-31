@@ -1,0 +1,30 @@
+name: Build InvoiceDesk & Leistungsakten Image
+
+on:
+  push:
+    branches: ["main"]
+    paths: ["dienst/**", ".github/workflows/invoicedesk-portal-image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./dienst
+          file: ./dienst/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/invoicedesk-portal:latest
+            ghcr.io/${{ github.repository_owner }}/invoicedesk-portal:${{ github.sha }}
