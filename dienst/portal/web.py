@@ -1,7 +1,9 @@
 """FastAPI-Backend für InvoiceDesk & Leistungsakten (SharePoint-Online / Microsoft Graph)."""
 from __future__ import annotations
 
+import base64
 import csv
+import hmac
 import io
 import json
 import logging
@@ -49,6 +51,31 @@ def _build_site() -> Site:
 
 app = FastAPI(title="InvoiceDesk & Leistungsakten", version="2.0.0")
 app.include_router(routes_ext.router)
+
+
+@app.middleware("http")
+async def basic_auth_middleware(request: Request, call_next):
+    auth_mode = os.environ.get("AUTH_MODE", "easyauth").strip().lower()
+    if auth_mode in ("basic", "password") and request.url.path != "/healthz":
+        expected_user = os.environ.get("AUTH_USER", "").strip()
+        expected_pass = os.environ.get("AUTH_PASS", "")
+        authorized = False
+        auth_header = request.headers.get("authorization", "")
+        if expected_user and expected_pass and auth_header.lower().startswith("basic "):
+            try:
+                decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+                user, sep, password = decoded.partition(":")
+                if sep and hmac.compare_digest(user, expected_user) and hmac.compare_digest(password, expected_pass):
+                    authorized = True
+            except Exception:  # noqa: BLE001
+                authorized = False
+        if not authorized:
+            return Response(
+                content="Anmeldung erforderlich.",
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="InvoiceDesk Portal", charset="UTF-8"'},
+            )
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -392,8 +419,8 @@ def _ser_vertrag(r: dict, pmap: dict[int, str], bmap: dict[int, dict]) -> dict:
         "titel": str(r.get("Title") or ""),
         "kategorie": str(r.get("Kategorie") or "Sonstiges"),
         "typId": typ_id,
-        "typLabel": typ.label,
-        "vertragsart": str(r.get("Vertragsart") or typ.label),
+        "typLabel": str(typ.get("label") or typ_id),
+        "vertragsart": str(r.get("Vertragsart") or typ.get("label") or typ_id),
         "partner": str(r.get("Partner") or bmap.get(bid, {}).get("name", "")),
         "beteiligterId": bid,
         "vertragsnummer": str(r.get("Vertragsnummer") or ""),
@@ -623,18 +650,22 @@ def api_meta():
 
     typen_out = [
         {
-            "id": t.id,
-            "label": t.label,
-            "kategorie": t.kategorie,
-            "akteBezeichnung": t.akte_bezeichnung,
-            "basisStatus": list(t.basis_status),
+            "id": str(t.get("id") or ""),
+            "label": str(t.get("label") or ""),
+            "kategorie": str(t.get("kategorie") or "*"),
+            "akteBezeichnung": "Vertragsakte" if t.get("isVertrag", True) else "Sachakte",
+            "basisStatus": list(t.get("statusOptions") or ["Aktiv", "Abgeschlossen"]),
             "fields": [
                 {
-                    "key": f.key, "label": f.label, "kind": f.kind,
-                    "options": list(f.options), "placeholder": f.placeholder,
-                    "spCol": f.sp_col, "contactField": f.contact_field,
+                    "key": str(f.get("key") or ""),
+                    "label": str(f.get("label") or ""),
+                    "kind": str(f.get("type") or "text"),
+                    "options": list(f.get("options") or []),
+                    "placeholder": str(f.get("placeholder") or ""),
+                    "spCol": f.get("spCol"),
+                    "contactField": f.get("contactField"),
                 }
-                for f in t.fields
+                for f in (t.get("extraFields") or [])
             ],
         }
         for t in aktentypen.AKTEN_TYPEN
@@ -1551,7 +1582,7 @@ async def api_vertraege_create(request: Request):
             "AktenNr": akten_nr,
             "Kategorie": kategorie,
             "TypId": typ_id,
-            "Vertragsart": sp_art or aktentypen.typ_by_id(typ_id).label,
+            "Vertragsart": sp_art or str(aktentypen.typ_by_id(typ_id).get("label") or typ_id),
             "Partner": str(body.get("partner") or ""),
             "Vertragsnummer": str(body.get("vertragsnummer") or ""),
             "Kundennummer": str(body.get("kundennummer") or ""),

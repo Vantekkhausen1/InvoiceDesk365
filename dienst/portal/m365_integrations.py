@@ -59,6 +59,18 @@ def parse_easy_auth_user(headers: dict[str, str]) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             log.warning("Easy-Auth-Header konnte nicht geparst werden: %s", exc)
 
+    if auth_mode in ("basic", "password"):
+        auth_header = low.get("authorization", "")
+        if auth_header.lower().startswith("basic "):
+            try:
+                decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+                user, sep, _ = decoded.partition(":")
+                if sep and user:
+                    return {"authenticated": True, "mode": "basic", "name": user, "email": "", "roles": ["Admin"]}
+            except Exception:  # noqa: BLE001
+                pass
+        return {"authenticated": False, "mode": "basic", "name": "", "email": "", "roles": []}
+
     if auth_mode == "off":
         return {"authenticated": True, "mode": "dev-off", "name": "Lokal (AUTH_MODE=off)", "email": "", "roles": ["Admin"]}
     return {"authenticated": False, "mode": auth_mode, "name": "", "email": "", "roles": []}
@@ -72,7 +84,7 @@ def integration_status() -> dict[str, Any]:
     docintel_key = os.environ.get("AZURE_DOCINTEL_KEY", "").strip()
     appinsights = os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING", "").strip()
     return {
-        "entraEasyAuth": os.environ.get("AUTH_MODE", "easyauth").strip().lower() != "off",
+        "entraEasyAuth": os.environ.get("AUTH_MODE", "easyauth").strip().lower() == "easyauth",
         "sharepoint": bool(os.environ.get("GRAPH_TENANT_ID") and os.environ.get("GRAPH_CLIENT_ID")),
         "outlookMailbox": bool(mailbox),
         "outlookMailboxLabel": mailbox or "nicht konfiguriert (M365_MAILBOX)",
