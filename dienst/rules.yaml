@@ -1,0 +1,97 @@
+einstellungen:
+  zeitzone: "Europe/Berlin"
+  dateinamen_beibehalten: true
+  archiv_nach_jahr: false
+  steuer_immer_vz_fragen: true
+  widerspruchsfrist_tage: 30
+  bekanntgabefiktion_tage: 4
+  untaetigkeit_antrag_monate: 6
+  untaetigkeit_widerspruch_monate: 3
+
+kategorien:
+  - "Wohnen"
+  - "Einkommen"
+  - "Familie"
+  - "Finanzen"
+  - "Steuer"
+  - "Versicherungen"
+  - "Ausweise"
+  - "Gesundheit"
+  - "Sonstiges"
+
+belegarten:
+  - "Rechnung"
+  - "Gutschrift"
+  - "Mahnung"
+  - "Beitragsbescheid"
+  - "Abschlagsplan"
+  - "Forderung / Rückforderung"
+  - "Ratenzahlung"
+  - "Kaufbeleg / Kassenbon"
+  - "Sonstiger Beleg"
+
+dokumentarten:
+  - "Rechnung"
+  - "Gutschrift"
+  - "Mahnung / Zahlungserinnerung"
+  - "Zahlungsnachweis"
+  - "Kontoauszug"
+  - "Vertrag"
+  - "Mietvertrag"
+  - "Nebenkostenabrechnung"
+  - "Arbeitsvertrag"
+  - "Lohnabrechnung"
+  - "Nachberechnung"
+  - "Versicherungsschein"
+  - "Bewilligungsbescheid"
+  - "Vorläufiger Bescheid"
+  - "Änderungsbescheid"
+  - "Endgültiger Bescheid"
+  - "Ablehnungsbescheid"
+  - "Aufhebungs- / Erstattungsbescheid"
+  - "Nachforderung / Mitwirkung"
+  - "Widerspruch"
+  - "Widerspruchsbescheid"
+  - "Steuerbescheid"
+  - "Lohnsteuerbescheinigung"
+  - "Einspruch"
+  - "Schriftverkehr"
+  - "Versandnachweis"
+  - "Antrag / Formular"
+  - "Ausweisdokument"
+  - "Attest / Gesundheit"
+  - "Sonstiges Schreiben"
+
+leistungsarten:
+  - "Bürgergeld"
+  - "Wohngeld"
+  - "Kinderzuschlag"
+  - "Kindergeld"
+  - "Unterhaltsvorschuss"
+  - "Arbeitslosengeld I"
+  - "Krankengeld"
+  - "Elterngeld"
+  - "Kita-Beitragsbefreiung"
+  - "Bildung und Teilhabe (BuT)"
+  - "Waisenrente / Rente"
+  - "Fachassistenz / Eingliederungshilfe"
+  - "BAföG / BAB"
+  - "Sonstige Leistung"
+
+rechtsbehelf_arten:
+  - "Widerspruch"
+  - "Überprüfungsantrag (§ 44 SGB X)"
+  - "Untätigkeitsklage (§ 88 SGG)"
+  - "Eilantrag (§ 86b SGG)"
+  - "Klage"
+  - "Einspruch (AO)"
+  - "Gegenvorstellung"
+
+nummernkreise:
+  Vertrag: "V"
+  Leistungsakte: "F"
+  Rechnung: "RE"
+  Ratenplan: "RP"
+  Steuerakte: "ST"
+  Schriftverkehr: "SV"
+  Rechtsbehelf: "RB"

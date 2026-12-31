@@ -1,0 +1,22 @@
+# Vollständige Abgleich-Matrix: `InvoiceDesk-main.zip` (70 + 40 = 110 Modelle) → M365/SharePoint-Portal
+
+| Original-Domäne (`InvoiceDesk-main.zip`) | Anzahl Prisma-Modelle | Abbildung in **invoicedesk-portal** | Status |
+| :--- | :--- | :--- | :--- |
+| Haushalte, Personen, Rollen, Audit, Nummernkreise | `Workspace`, `User`, `Membership`, `Person`, `NumberSequence`, `AuditLog` | `Personen_Haushalte`, `Nummernkreise`, `Protokoll_Audit` + **Entra ID Easy Auth** | Vollständig (Rollen über Entra ID) |
+| Kreditoren, Behörden, Beteiligte, Adressen | `Creditor`, `CreditorContact`, `CreditorBankAccount`, `CreditorAddress`, `AddressEntry`, `Party`, `PartyContact` | `Beteiligte_Kontakte` (Auto-Befüllung in Rechnungen, Verträgen, Akten & Schreiben) | Abgedeckt (kompakt) |
+| Rechnungen, Belegarten, Freigaben, Mahnungen, Gutschriften | `Invoice`, `InvoiceAllocation`, `Approval`, `DunningNotice`, `CreditNote` | `Rechnungen` (**dynamische Belegarten**, Duplettenprüfung, **IBAN Mod-97**, **manuelle SEPA-Freigabe**) | Vollständig |
+| Ratenpläne & SEPA-Läufe | `PaymentPlan`, `Installment`, `SepaBatch`, `SepaItem` | `Ratenplaene` (Generator, Buchung, PDF-Formular), `SEPA_Zahlungslaeufe` (`pain.001.003.03`) | Vollständig (Einzelraten-SEPA erweiterbar) |
+| Bank, Kontoumsätze, Kategorisierungsregeln | `OwnBankAccount`, `BankStatement`, `BankTransaction`, `CategoryRule`, `BankTxIgnore` | `Kontoumsaetze` (CSV, SHA-256 + **±2-Tage-Duplikatcheck**, **Vertrags-Lock**) | Kern abgedeckt *(kein FinTS/HBCI in M365)* |
+| Verträge, Versionen, Serienrechnungen, Journal | `ContractType`, `Contract`, `ContractVersion`, `PaymentSeries`, `ContractEvent`, `Correspondence` | `Vertragsakten` (22 Typen aus `aktentypen.py`), `Schriftverkehr_Journal` (inkl. **Versandnachweis**), Split-Screen | Vollständig |
+| **Lohnabrechnungen, Nachberechnungen & Abwesenheiten** | `Payslip` (29 Felder), `AttendanceEntry`, `EmploymentCertificate` | **`Lohnabrechnungen`** (beide DATEV-Modi + Plausibilitätsprüfung) & **`Abwesenheiten`** | **Neu integriert** |
+| **Kredite & Sondertilgungen** | `Loan`, `LoanSpecialRepayment` | **`Kredite`** (Restschuld, Zinssatz, Zinsbindung, Sondertilgungen) | **Neu integriert** |
+| **Versicherungs-Schadensfälle** | `InsuranceCase`, `ClaimPayment`, `ClaimBenefit`, `ClaimParty`, `InsuredRisk` | **`Versicherungen_Schaeden`** (Gefordert/Bewilligt/Ausgezahlt, SB, AZ) | **Neu integriert** |
+| **Gesundheit** | `HealthEntry` | **`Gesundheit`** (Arzt, ICD, Diagnose, Kosten, Zuzahlung, Wiedervorlage) | **Neu integriert** |
+| **Zähler, Ablesungen & Nebenkostenabrechnung** | `Meter`, `MeterReading`, `UtilityRate`, `UtilityStatement`, `UtilityStatementItem`, `UtilityStatementConsumption` | **`Zaehler`** & **`Nebenkostenabrechnungen`** (Verbrauchs- & Saldoberechnung) | **Neu integriert** |
+| **Inventar & Garantie** | `InventoryItem` | **`Inventar`** (Seriennr., Kaufpreis, Garantie bis, Wiederbeschaffung) | **Neu integriert** |
+| **Budgets, Kostenstellen & Soll-Ist** | `Budget`, `PlannedCashflow`, `CostCenter`, `Category` | **`Budgets_Kostenstellen`** + Liquiditätsplanung (30/60/90 Tage) | **Neu integriert** |
+| **Steuerakten, Vorgänge & ELSTER-Belegabruf** | `TaxFile`, `TaxStep`, `TaxItem`, `TaxSlip` | `Steuerakten` (VZ) + **`Steuer_Vorgaenge`** (Schritte, Belege, ELSTER-Einträge) | **Neu erweitert** |
+| **Leistungsakten, Bescheide, Rechtsbehelfe, Forderungen** | `Case`, `Application`, `BenefitPeriod`, `Decision`, `DecisionMonth`, `Payment`, `PaymentReceipt`, `Remedy`, `Claim`, `ClaimEntry`, `ClaimInstallment`, `ClaimDunning` | `Leistungsakten`, `Bescheide` (**Monatsraster-Generator** + Vergleich-PDF), `Rechtsbehelfe` (**§ 88 SGG Entwurf**), `Zahlungen_Forderungen` (**personentreue Übergabe**) | Vollständig |
+| **BG-Mitglieder, Checkliste, Anhörungen, Sanktionen, Akteneinsicht** | `BgMember`, `ChecklistItem`, `Hearing`, `Sanction`, `Inspection` | **`BG_Mitglieder`**, **`Checkliste_Mitwirkung`**, **`Anhoerungen_Sanktionen`** | **Neu integriert** |
+| **Posteingang, Mail, Kalender, Aufgaben** | `InboxItem`, `InboxSource`, `MailMessage`, `Document`, `Deadline`, `Task` | `Ablage/Posteingang` (**Dateinamen-Schutz**), `Fristen_Aufgaben` + **Outlook-Mailimport, Outlook-Kalender, To Do, Teams, Azure DocIntel F0 OCR** | Vollständig (M365-nativ!) |
+| Automatisierungs-Skripte (QuickJS) & AES-256-GCM File-Store | `Script`, `ScriptLog`, `Workflow`, `WorkflowRun` | Bewusst ersetzt durch **Power Automate (Standard M365)** & **SharePoint/Purview-Verschlüsselung & Retention** | M365-nativ ersetzt |
