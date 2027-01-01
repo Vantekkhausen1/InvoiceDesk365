@@ -409,19 +409,33 @@ def _ser_vertrag(r: dict, pmap: dict[int, str], bmap: dict[int, dict]) -> dict:
     pid = _lid(r, "Person")
     bid = _lid(r, "Beteiligter")
     plain, zusatz = aktentypen.decode_notizen(r.get("Notizen"))
-    typ_id = str(r.get("TypId") or zusatz.get("_typ") or "allgemein")
-    typ = aktentypen.typ_by_id(typ_id)
+    raw_typ_id = str(r.get("TypId") or zusatz.get("_typ") or "")
+    partner = str(r.get("Partner") or bmap.get(bid, {}).get("name", ""))
+    titel = str(r.get("Title") or "")
+    vertragsart_raw = str(r.get("Vertragsart") or "")
+    kat_raw = str(r.get("Kategorie") or "")
+    typ, resolved_kat, inf_extra = aktentypen.resolve_vertrag_typ(
+        raw_typ_id, titel=titel, vertragsart=vertragsart_raw, kategorie=kat_raw, partner=partner, notizen=plain
+    )
+    typ_id = str(typ.get("id") or "Allgemeine Akte")
+    merged_zusatz = dict(inf_extra)
+    for k, v in zusatz.items():
+        if not k.startswith("_"):
+            merged_zusatz[k] = v
+    if "_historie" in zusatz and isinstance(zusatz["_historie"], list):
+        merged_zusatz["_historie"] = zusatz["_historie"]
     url_raw = r.get("AkteOrdnerUrl")
     ordner_url = url_raw.get("Url", "") if isinstance(url_raw, dict) else str(url_raw or "")
     return {
         "id": r["_id"],
         "aktenNr": str(r.get("AktenNr") or ""),
-        "titel": str(r.get("Title") or ""),
-        "kategorie": str(r.get("Kategorie") or "Sonstiges"),
+        "titel": titel,
+        "kategorie": resolved_kat,
         "typId": typ_id,
+        "typInferred": raw_typ_id.lower() in ("", "allgemein", "allgemeine akte", "sonstiger vertrag"),
         "typLabel": str(typ.get("label") or typ_id),
-        "vertragsart": str(r.get("Vertragsart") or typ.get("label") or typ_id),
-        "partner": str(r.get("Partner") or bmap.get(bid, {}).get("name", "")),
+        "vertragsart": vertragsart_raw if vertragsart_raw and vertragsart_raw.lower() != "allgemein" else str(typ.get("label") or typ_id),
+        "partner": partner,
         "beteiligterId": bid,
         "vertragsnummer": str(r.get("Vertragsnummer") or ""),
         "kundennummer": str(r.get("Kundennummer") or ""),
@@ -439,7 +453,8 @@ def _ser_vertrag(r: dict, pmap: dict[int, str], bmap: dict[int, dict]) -> dict:
         "personId": pid,
         "personName": pmap.get(pid, ""),
         "notizen": plain,
-        "zusatzdaten": {k: v for k, v in zusatz.items() if not k.startswith("_")},
+        "zusatzdaten": merged_zusatz,
+        "zusatzdatenLesbar": [{"label": lbl, "value": val} for lbl, val in aktentypen.zusatzdaten_lesbar(merged_zusatz, typ_id)],
     }
 
 
@@ -451,6 +466,7 @@ def _ser_leistung(r: dict, pmap: dict[int, str], bmap: dict[int, dict]) -> dict:
     antrag_d = _parse_date(r.get("AntragAm"))
     st = str(r.get("Status") or "Antrag gestellt")
     unt = domain.untaetigkeit_pruefen(antrag_d, "Antrag", _today()) if st in ("Antrag gestellt", "In Prüfung", "Nachforderung offen") else None
+    plain, fach = domain_ext.decode_fach_notizen(r.get("Notizen"))
     return {
         "id": r["_id"],
         "aktenNr": str(r.get("AktenNr") or ""),
@@ -471,7 +487,9 @@ def _ser_leistung(r: dict, pmap: dict[int, str], bmap: dict[int, dict]) -> dict:
         "personId": pid,
         "personName": pmap.get(pid, ""),
         "untaetigkeit": unt,
-        "notizen": str(r.get("Notizen") or ""),
+        "mietvertragId": int(fach.get("mietvertragId") or _lid(r, "Vertrag") or 0),
+        "fachdaten": fach,
+        "notizen": plain,
     }
 
 
@@ -482,10 +500,11 @@ def _ser_bescheid(r: dict, pmap: dict[int, str]) -> dict:
         mb = json.loads(mb_raw) if isinstance(mb_raw, str) else (mb_raw or {})
     except ValueError:
         mb = {}
+    plain, fach = domain_ext.decode_fach_notizen(r.get("Notizen"))
     return {
         "id": r["_id"],
         "titel": str(r.get("Title") or ""),
-        "leistungsakteId": _lid(r, "Leistungsakte"),
+        "leistungsakteId": _lid(r, "Leistungsakte") or int(fach.get("leistungsakteId") or 0),
         "bescheidart": str(r.get("Bescheidart") or "Bewilligungsbescheid"),
         "bescheiddatum": _iso_date(r.get("Bescheiddatum")),
         "zugangAm": _iso_date(r.get("ZugangAm")),
@@ -498,7 +517,8 @@ def _ser_bescheid(r: dict, pmap: dict[int, str]) -> dict:
         "monatsbetraege": mb if isinstance(mb, dict) else {},
         "personId": pid,
         "personName": pmap.get(pid, ""),
-        "notizen": str(r.get("Notizen") or ""),
+        "fachdaten": fach,
+        "notizen": plain,
     }
 
 
@@ -565,6 +585,7 @@ def _ser_zahlung(r: dict, pmap: dict[int, str]) -> dict:
         "status": str(r.get("Status") or "Offen"),
         "empfaenger": str(r.get("Empfaenger") or ""),
         "aktenzeichen": str(r.get("Aktenzeichen") or ""),
+        "iban": str(r.get("Iban") or ""),
         "ibanMaskiert": _mask_iban(str(r.get("Iban") or "")),
         "uebergebenRechnungId": _lid(r, "UebergebenRechnung"),
         "personId": pid,
@@ -605,6 +626,7 @@ def _ser_steuer(r: dict, pmap: dict[int, str]) -> dict:
     pid = _lid(r, "Person")
     url_raw = r.get("AkteOrdnerUrl")
     ordner_url = url_raw.get("Url", "") if isinstance(url_raw, dict) else str(url_raw or "")
+    plain, fach = domain_ext.decode_fach_notizen(r.get("Notizen"))
     return {
         "id": r["_id"],
         "aktenNr": str(r.get("AktenNr") or ""),
@@ -622,7 +644,8 @@ def _ser_steuer(r: dict, pmap: dict[int, str]) -> dict:
         "ordnerUrl": ordner_url,
         "personId": pid,
         "personName": pmap.get(pid, ""),
-        "notizen": str(r.get("Notizen") or ""),
+        "fachdaten": fach,
+        "notizen": plain,
     }
 
 
@@ -1245,6 +1268,9 @@ async def api_rechnungen_update(item_id: int, request: Request):
                 fields["Status"] = "Freigegeben"
         if "zusatzdaten" in body:
             fields["ZusatzdatenJson"] = json.dumps(body["zusatzdaten"] or {}, ensure_ascii=False)
+        for lk_k, lk_col in {"personId": "PersonLookupId", "vertragId": "VertragLookupId", "beteiligterId": "BeteiligterLookupId", "leistungsakteId": "LeistungsakteLookupId"}.items():
+            if lk_k in body and body[lk_k]:
+                fields[lk_col] = int(body[lk_k])
         get_site().update("Rechnungen", item_id, fields)
         _invalidate("Rechnungen")
         _audit("Geändert", "InvoiceDesk", "Rechnung", f"RE#{item_id}", ", ".join(fields.keys()))
@@ -1618,14 +1644,20 @@ async def api_vertraege_update(item_id: int, request: Request):
     body = await request.json()
     try:
         site = get_site()
+        cur = next((r for r in _items("Vertragsakten", fresh=True) if r["_id"] == item_id), {})
+        plain, zusatz = aktentypen.decode_notizen(cur.get("Notizen"))
         fields: dict[str, Any] = {}
         for k, col in {
             "titel": "Title", "kategorie": "Kategorie", "typId": "TypId", "partner": "Partner",
             "vertragsnummer": "Vertragsnummer", "kundennummer": "Kundennummer",
-            "intervall": "Intervall", "zahlungsart": "Zahlungsart",
+            "intervall": "Intervall", "zahlungsart": "Zahlungsart", "vertragsart": "Vertragsart",
         }.items():
             if k in body:
                 fields[col] = body[k]
+        if "typId" in body and "vertragsart" not in body:
+            allowed_art = site.choice_values("Vertragsakten", "Vertragsart")
+            sp_art = aktentypen.sp_safe_vertragsart(str(body["typId"]), allowed_art)
+            fields["Vertragsart"] = sp_art or str(aktentypen.typ_by_id(str(body["typId"])).get("label") or body["typId"])
         for k, col in {"beginn": "Beginn", "ende": "Ende", "naechsteRechnungAm": "NaechsteRechnungAm"}.items():
             if k in body:
                 fields[col] = _gdate_str(body[k])
@@ -1635,17 +1667,34 @@ async def api_vertraege_update(item_id: int, request: Request):
             fields["KuendigungsfristMonate"] = int(body["kuendigungsfristMonate"] or 0)
         if "autoVerlaengerung" in body:
             fields["AutoVerlaengerung"] = _bool(body["autoVerlaengerung"])
+        if "personId" in body and body["personId"]:
+            fields["PersonLookupId"] = int(body["personId"])
+        if "beteiligterId" in body and body["beteiligterId"]:
+            fields["BeteiligterLookupId"] = int(body["beteiligterId"])
+        need_notizen = "notizen" in body or "zusatzdaten" in body
         if "status" in body:
+            st_raw = str(body["status"] or "Aktiv")
             allowed_st = site.choice_values("Vertragsakten", "Status")
-            fields["Status"] = aktentypen.sp_safe_vertragsstatus(str(body["status"]), allowed_st)
-        if "notizen" in body or "zusatzdaten" in body:
-            cur = next((r for r in _items("Vertragsakten", fresh=True) if r["_id"] == item_id), {})
-            plain, zusatz = aktentypen.decode_notizen(cur.get("Notizen"))
+            sp_st = aktentypen.sp_safe_vertragsstatus(st_raw, allowed_st)
+            fields["Status"] = sp_st or "Aktiv"
+            if st_raw != sp_st:
+                zusatz["_status"] = st_raw
+                need_notizen = True
+            elif "_status" in zusatz:
+                zusatz.pop("_status", None)
+                need_notizen = True
+        if need_notizen:
             if "notizen" in body:
                 plain = str(body["notizen"] or "")
             if "zusatzdaten" in body and isinstance(body["zusatzdaten"], dict):
-                zusatz.update(body["zusatzdaten"])
-            tid = str(body.get("typId") or cur.get("TypId") or zusatz.get("_typ") or "allgemein")
+                hist_keep = zusatz.get("_historie")
+                st_keep = zusatz.get("_status")
+                zusatz = {k: v for k, v in body["zusatzdaten"].items() if not k.startswith("_")}
+                if hist_keep:
+                    zusatz["_historie"] = hist_keep
+                if st_keep:
+                    zusatz["_status"] = st_keep
+            tid = str(body.get("typId") or cur.get("TypId") or "allgemein")
             fields["Notizen"] = aktentypen.encode_notizen(plain, zusatz, tid)
         site.update("Vertragsakten", item_id, fields)
         _invalidate("Vertragsakten")
@@ -1746,6 +1795,9 @@ async def api_leistungen_create(request: Request):
         ordner = f"Leistungsakten/{domain.safe_filename(akten_nr + '_' + titel)}"
         ordner_url = site.folder_url(ordner)
         pid = int(body.get("personId") or 0)
+        fach = dict(body.get("fachdaten") or {})
+        if body.get("mietvertragId"):
+            fach["mietvertragId"] = int(body["mietvertragId"])
         fields: dict[str, Any] = {
             "Title": titel[:250],
             "AktenNr": akten_nr,
@@ -1761,7 +1813,7 @@ async def api_leistungen_create(request: Request):
             "Prioritaet": str(body.get("prioritaet") or "Normal"),
             "OrdnerPfad": ordner,
             "AkteOrdnerUrl": ordner_url,
-            "Notizen": str(body.get("notizen") or ""),
+            "Notizen": domain_ext.encode_fach_notizen(str(body.get("notizen") or ""), fach),
         }
         if pid:
             fields["PersonLookupId"] = pid
@@ -1779,11 +1831,13 @@ async def api_leistungen_create(request: Request):
 async def api_leistungen_update(item_id: int, request: Request):
     body = await request.json()
     try:
+        cur = next((r for r in _items("Leistungsakten", fresh=True) if r["_id"] == item_id), {})
+        plain, fach = domain_ext.decode_fach_notizen(cur.get("Notizen"))
         fields: dict[str, Any] = {}
         for k, col in {
             "titel": "Title", "leistungsart": "Leistungsart", "rechtsgebiet": "Rechtsgebiet",
             "behoerde": "Behoerde", "aktenzeichen": "Aktenzeichen", "status": "Status",
-            "prioritaet": "Prioritaet", "notizen": "Notizen",
+            "prioritaet": "Prioritaet",
         }.items():
             if k in body:
                 fields[col] = body[k]
@@ -1794,6 +1848,16 @@ async def api_leistungen_update(item_id: int, request: Request):
             fields["BetragMonat"] = _num(body["betragMonat"]) or 0.0
         if "personId" in body and body["personId"]:
             fields["PersonLookupId"] = int(body["personId"])
+        if "beteiligterId" in body and body["beteiligterId"]:
+            fields["BeteiligterLookupId"] = int(body["beteiligterId"])
+        if "notizen" in body:
+            plain = str(body["notizen"] or "")
+        if "fachdaten" in body and isinstance(body["fachdaten"], dict):
+            fach.update(body["fachdaten"])
+        if "mietvertragId" in body:
+            fach["mietvertragId"] = int(body["mietvertragId"] or 0)
+        if "notizen" in body or "fachdaten" in body or "mietvertragId" in body:
+            fields["Notizen"] = domain_ext.encode_fach_notizen(plain, fach)
         get_site().update("Leistungsakten", item_id, fields)
         _invalidate("Leistungsakten")
         return {"ok": True}
@@ -1966,11 +2030,22 @@ async def api_rb_update(item_id: int, request: Request):
     body = await request.json()
     try:
         fields: dict[str, Any] = {}
-        for k, col in {"status": "Status", "ergebnis": "Ergebnis", "aktenzeichen": "Aktenzeichen", "notizen": "Notizen"}.items():
+        for k, col in {
+            "titel": "Title", "art": "Art", "versandart": "Versandart",
+            "status": "Status", "ergebnis": "Ergebnis", "aktenzeichen": "Aktenzeichen", "notizen": "Notizen",
+        }.items():
             if k in body:
                 fields[col] = body[k]
+        if "eingereichtAm" in body:
+            fields["EingereichtAm"] = _gdate_str(body["eingereichtAm"])
         if "fristEnde" in body:
             fields["FristEnde"] = _gdate_str(body["fristEnde"])
+        if "leistungsakteId" in body and body["leistungsakteId"]:
+            fields["LeistungsakteLookupId"] = int(body["leistungsakteId"])
+        if "bescheidId" in body and body["bescheidId"]:
+            fields["BescheidLookupId"] = int(body["bescheidId"])
+        if "personId" in body and body["personId"]:
+            fields["PersonLookupId"] = int(body["personId"])
         get_site().update("Rechtsbehelfe", item_id, fields)
         _invalidate("Rechtsbehelfe")
         return {"ok": True}
@@ -2027,11 +2102,17 @@ async def api_fristen_update(item_id: int, request: Request):
     body = await request.json()
     try:
         fields: dict[str, Any] = {}
-        for k, col in {"status": "Status", "prioritaet": "Prioritaet", "notizen": "Notizen", "titel": "Title"}.items():
+        for k, col in {
+            "status": "Status", "prioritaet": "Prioritaet", "notizen": "Notizen",
+            "titel": "Title", "modul": "Modul", "art": "Art", "bezugTyp": "BezugTyp", "bezugNr": "BezugNr",
+        }.items():
             if k in body:
                 fields[col] = body[k]
         if "faelligAm" in body:
             fields["FaelligAm"] = _gdate_str(body["faelligAm"])
+        for lk_k, lk_col in {"personId": "PersonLookupId", "vertragId": "VertragLookupId", "leistungsakteId": "LeistungsakteLookupId", "steuerakteId": "SteuerakteLookupId"}.items():
+            if lk_k in body and body[lk_k]:
+                fields[lk_col] = int(body[lk_k])
         get_site().update("Fristen_Aufgaben", item_id, fields)
         _invalidate("Fristen_Aufgaben")
         return {"ok": True}
@@ -2168,6 +2249,7 @@ async def api_steuer_create(request: Request):
         ordner = f"Steuerakten/VZ_{vz}/{domain.safe_filename(akten_nr + '_' + steuerart)}"
         ordner_url = site.folder_url(ordner)
         pid = int(body.get("personId") or 0)
+        fach = dict(body.get("fachdaten") or {})
         fields: dict[str, Any] = {
             "Title": titel[:250],
             "AktenNr": akten_nr,
@@ -2182,7 +2264,7 @@ async def api_steuer_create(request: Request):
             "ErgebnisBetrag": _num(body.get("ergebnisBetrag")),
             "OrdnerPfad": ordner,
             "AkteOrdnerUrl": ordner_url,
-            "Notizen": str(body.get("notizen") or ""),
+            "Notizen": domain_ext.encode_fach_notizen(str(body.get("notizen") or ""), fach),
         }
         if pid:
             fields["PersonLookupId"] = pid

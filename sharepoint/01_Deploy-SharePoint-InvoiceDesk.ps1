@@ -376,6 +376,7 @@ Ensure-Field "Abwesenheiten" "Tage" "Tage" "Number"
 Ensure-Field "Abwesenheiten" "Attest" "Attest" "Text"
 Ensure-Field "Abwesenheiten" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Abwesenheiten" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Abwesenheiten" "Vertrag" "Vertragsakte" "Vertragsakten"
 
 # Kredite & Darlehen
 Ensure-Field "Kredite" "Art" "Art" "Text"
@@ -391,6 +392,7 @@ Ensure-Field "Kredite" "Status" "Status" "Text"
 Ensure-Field "Kredite" "SondertilgungenJson" "Sondertilgungen JSON" "Note"
 Ensure-Field "Kredite" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Kredite" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Kredite" "Vertrag" "Vertragsakte" "Vertragsakten"
 
 # Versicherungen_Schaeden
 Ensure-Field "Versicherungen_Schaeden" "SchadensNr" "Schadens-Nr." "Text"
@@ -406,6 +408,8 @@ Ensure-Field "Versicherungen_Schaeden" "Ausgezahlt" "Ausgezahlt" "Currency"
 Ensure-Field "Versicherungen_Schaeden" "Selbstbeteiligung" "Selbstbeteiligung" "Currency"
 Ensure-Field "Versicherungen_Schaeden" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Versicherungen_Schaeden" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Versicherungen_Schaeden" "Vertrag" "Vertragsakte" "Vertragsakten"
+Ensure-Lookup "Versicherungen_Schaeden" "Rechnung" "Rechnung" "Rechnungen"
 
 # Gesundheit
 Ensure-Field "Gesundheit" "Art" "Art" "Text"
@@ -420,6 +424,8 @@ Ensure-Field "Gesundheit" "Kosten" "Kosten" "Currency"
 Ensure-Field "Gesundheit" "Zuzahlung" "Zuzahlung" "Currency"
 Ensure-Field "Gesundheit" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Gesundheit" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Gesundheit" "Vertrag" "Vertragsakte" "Vertragsakten"
+Ensure-Lookup "Gesundheit" "Rechnung" "Rechnung" "Rechnungen"
 
 # Zaehler & Nebenkostenabrechnungen
 Ensure-Field "Zaehler" "Zaehlernummer" "Zählernummer" "Text"
@@ -432,6 +438,7 @@ Ensure-Field "Zaehler" "Abschlag" "Abschlag" "Currency"
 Ensure-Field "Zaehler" "AblesungenJson" "Ablesungen JSON" "Note"
 Ensure-Field "Zaehler" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Zaehler" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Zaehler" "Vertrag" "Vertragsakte" "Vertragsakten"
 
 Ensure-Field "Nebenkostenabrechnungen" "ZeitraumVon" "Zeitraum von" "DateTime"
 Ensure-Field "Nebenkostenabrechnungen" "ZeitraumBis" "Zeitraum bis" "DateTime"
@@ -444,6 +451,7 @@ Ensure-Field "Nebenkostenabrechnungen" "Status" "Status" "Text"
 Ensure-Field "Nebenkostenabrechnungen" "PositionenJson" "Positionen JSON" "Note"
 Ensure-Field "Nebenkostenabrechnungen" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Nebenkostenabrechnungen" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Nebenkostenabrechnungen" "Vertrag" "Vertragsakte" "Vertragsakten"
 
 # Inventar & Budgets_Kostenstellen
 Ensure-Field "Inventar" "InventarNr" "Inventar-Nr." "Text"
@@ -459,6 +467,8 @@ Ensure-Field "Inventar" "Wiederbeschaffung" "Wiederbeschaffung" "Currency"
 Ensure-Field "Inventar" "Status" "Status" "Text"
 Ensure-Field "Inventar" "Notizen" "Notizen" "Note"
 Ensure-Lookup "Inventar" "Person" "Person" "Personen_Haushalte"
+Ensure-Lookup "Inventar" "Vertrag" "Vertragsakte" "Vertragsakten"
+Ensure-Lookup "Inventar" "Rechnung" "Rechnung" "Rechnungen"
 
 Ensure-Field "Budgets_Kostenstellen" "Typ" "Typ" "Text"
 Ensure-Field "Budgets_Kostenstellen" "Jahr" "Jahr" "Number"

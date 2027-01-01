@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { api, BankTx, Beteiligter, fmtDate, fmtEur, Meta, Person, Ratenplan, Rechnung, triggerDownload, Vertrag } from "./api";
-import { ConfirmModal, Kpi, Modal, Pill } from "./ui";
+import {
+  api, BankTx, Beteiligter, fmtDate, fmtEur, Meta, notifyDataChanged, openAkteFenster,
+  Person, Ratenplan, Rechnung, triggerDownload, Vertrag, ViewMode,
+} from "./api";
+import { ConfirmModal, KeyValGrid, Kpi, Modal, OpenAkteBtn, Pill, VertragBadge } from "./ui";
 
 type ToastFn = (text: string, kind?: "ok" | "err" | "info") => void;
 
@@ -15,8 +18,12 @@ export function DashboardView({
 }) {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState("");
+  const load = () => api.dashboard(personId).then(setData).catch((e) => setErr(e.message));
   useEffect(() => {
-    api.dashboard(personId).then(setData).catch((e) => setErr(e.message));
+    load();
+    const h = () => load();
+    window.addEventListener("id365-data-changed", h);
+    return () => window.removeEventListener("id365-data-changed", h);
   }, [personId]);
 
   if (err) return <div className="banner banner-err">Dashboard konnte nicht geladen werden: {err}</div>;
@@ -29,11 +36,13 @@ export function DashboardView({
       <div className="page-head">
         <div>
           <h1 className="page-title">Arbeitsplatz-Übersicht</h1>
-          <p className="page-sub">Konsolidierter Status über InvoiceDesk, Leistungsakten, Steuerakten und Fristen</p>
+          <p className="page-sub">Konsolidierter 360°-Status über InvoiceDesk, Verträge, Versicherungen, Fallakten (SGB), Steuerakten (AO/EStG) &amp; eAkten-DMS</p>
         </div>
         <div className="toolbar">
+          <button className="btn btn-win" onClick={() => onNav("eakten")}>📁 eAkten-Schrank (DMS)</button>
           <button className="btn" onClick={() => onNav("posteingang")}>Posteingang ({inv.posteingang})</button>
-          <button className="btn btn-primary" onClick={() => onNav("rechnungen")}>+ Rechnung erfassen</button>
+          <button className="btn btn-primary" onClick={() => openAkteFenster("rechnungen", "neu")}>+ Rechnung erfassen ↗</button>
+          <button className="btn" onClick={() => openAkteFenster("vertraege", "neu")}>+ Vertrag anlegen ↗</button>
           <button className="btn" onClick={() => onNav("schreiben")}>Schreiben erstellen</button>
         </div>
       </div>
@@ -43,14 +52,14 @@ export function DashboardView({
         <Kpi label="SEPA-freigegeben" value={fmtEur(inv.sepaSumme)} hint={`${inv.sepaBereit} manuell freigegeben`} tone={inv.sepaBereit > 0 ? "ok" : undefined} />
         <Kpi label="Ratenpläne (Rest)" value={fmtEur(inv.ratenRestsumme)} hint={`${inv.aktiveRatenplaene} aktive Pläne`} />
         <Kpi label="Fixkosten / Monat" value={fmtEur(inv.fixkostenMonat)} hint={`${inv.aktiveVertraege} aktive Verträge`} />
-        <Kpi label="Leistungen / Monat" value={fmtEur(lei.monatlicheLeistungen)} hint={`${lei.aktiveAkten} aktive Leistungsakten`} tone="ok" />
+        <Kpi label="Leistungen / Monat" value={fmtEur(lei.monatlicheLeistungen)} hint={`${lei.aktiveAkten} aktive Fallakten`} tone="ok" />
         <Kpi label="Untätigkeit (§ 88 SGG)" value={String(lei.untaetigkeitWarnungen)} hint={`${lei.offeneRechtsbehelfe} offene Rechtsbehelfe`} tone={lei.untaetigkeitWarnungen > 0 ? "warn" : undefined} />
       </div>
 
       <div className="grid-2">
         <div className="card">
           <div className="card-head">
-            <h2 className="card-title">Kritische Fristen (nächste 30 Tage)</h2>
+            <h2 className="card-title">Kritische Fristen &amp; Stichtage (nächste 30 Tage)</h2>
             <button className="btn btn-sm" onClick={() => onNav("fristen")}>Alle Fristen</button>
           </div>
           <div className="table-wrap">
@@ -61,7 +70,7 @@ export function DashboardView({
                   <tr><td colSpan={4} className="muted">Keine kritischen Fristen in den nächsten 30 Tagen.</td></tr>
                 )}
                 {data.fristen.kritisch.map((f: any) => (
-                  <tr key={f.id}>
+                  <tr key={f.id} className="clickable" onClick={() => onNav("fristen")}>
                     <td className="num">{fmtDate(f.faelligAm)}</td>
                     <td><Pill label={f.modul} /></td>
                     <td>{f.titel}</td>
@@ -75,19 +84,21 @@ export function DashboardView({
 
         <div className="card">
           <div className="card-head">
-            <h2 className="card-title">Schnellaktionen &amp; Berichte</h2>
-            <button className="btn btn-sm" onClick={() => { api.dashboard(personId).then(setData); toast("Übersicht aktualisiert", "ok"); }}>Aktualisieren</button>
+            <h2 className="card-title">Fachbereiche, eAkten &amp; Direktstart</h2>
+            <button className="btn btn-sm" onClick={() => { load(); toast("Übersicht aktualisiert", "ok"); }}>Aktualisieren</button>
           </div>
           <div className="card-body" style={{ display: "grid", gap: 8 }}>
             <div className="banner banner-info" style={{ marginBottom: 4 }}>
               <strong>Offener Bankabgleich:</strong> {inv.offeneBankbuchungen} Buchung(en) · <strong>Forderungen offen:</strong> {fmtEur(lei.forderungenOffen)} · <strong>Steuerakten offen:</strong> {data.steuer.offen}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button className="btn" onClick={() => onNav("bank")}>Bank CSV importieren</button>
-              <button className="btn" onClick={() => onNav("sepa")}>SEPA-Zahlungslauf</button>
-              <button className="btn" onClick={() => onNav("vertraege")}>Vertragsakten</button>
-              <button className="btn" onClick={() => onNav("leistungen")}>Leistungsakten</button>
-              <button className="btn" onClick={() => onNav("steuer")}>Steuerakten (VZ)</button>
+              <button className="btn btn-win" onClick={() => onNav("eakten")}>📁 eAkten-Schrank (DMS)</button>
+              <button className="btn" onClick={() => onNav("vertraege")}>Vertragsakten (24 Typen)</button>
+              <button className="btn" onClick={() => onNav("lohn")}>Lohn &amp; Arbeitsvertrag</button>
+              <button className="btn" onClick={() => onNav("versicherungen")}>Versicherungen &amp; Schäden</button>
+              <button className="btn" onClick={() => onNav("nebenkosten")}>Nebenkosten &amp; Zähler</button>
+              <button className="btn" onClick={() => onNav("leistungen")}>Fallakten (PROSOZ/A2LL)</button>
+              <button className="btn" onClick={() => onNav("steuer")}>Steuerakten (AO/EStG)</button>
               <a className="btn" href={`/api/berichte/rechnungen.pdf${personId ? `?personId=${personId}` : ""}`} target="_blank" rel="noreferrer">Rechnungsbuch PDF</a>
             </div>
           </div>
@@ -101,19 +112,9 @@ export function DashboardView({
 /* Posteingang (absteigend sortiert, Dateinamen bleiben unverändert!) */
 /* ------------------------------------------------------------------ */
 export function PosteingangView({
-  meta,
-  personen,
-  personId,
-  vertraege,
-  leistungen,
-  toast,
+  meta, personen, personId, vertraege, leistungen, toast,
 }: {
-  meta: Meta;
-  personen: Person[];
-  personId: number;
-  vertraege: Vertrag[];
-  leistungen: any[];
-  toast: ToastFn;
+  meta: Meta; personen: Person[]; personId: number; vertraege: Vertrag[]; leistungen: any[]; toast: ToastFn;
 }) {
   const [rows, setRows] = useState<any[]>([]);
   const [sel, setSel] = useState<any>(null);
@@ -182,7 +183,7 @@ export function PosteingangView({
     try {
       const res = await api.einordnen(sel.driveItemId, {
         ...form,
-        dateiname: sel.name, // Originalname bleibt unverändert!
+        dateiname: sel.name,
         personId: Number(form.personId || 0),
         vertragId: Number(form.vertragId || 0),
         leistungsakteId: Number(form.leistungsakteId || 0),
@@ -203,7 +204,7 @@ export function PosteingangView({
       <div className="page-head">
         <div>
           <h1 className="page-title">Posteingang &amp; Einsortierung</h1>
-          <p className="page-sub">Absteigend nach Eingangsdatum · Original-Dateinamen werden durch die Erkennung nicht verändert · Steuer immer mit VZ</p>
+          <p className="page-sub">Absteigend nach Eingangsdatum · Original-Dateinamen werden niemals verändert · Steuer immer mit VZ</p>
         </div>
         <div className="toolbar">
           <label className="btn btn-primary" style={{ cursor: "pointer" }}>
@@ -252,9 +253,7 @@ export function PosteingangView({
             <div className="card-body muted">Wählen Sie links ein Dokument aus, um Vorschau und SharePoint-Metadaten zu bearbeiten.</div>
           ) : (
             <div className="card-body">
-              {analysis?.hinweise?.length > 0 && (
-                <div className="banner banner-info">{analysis.hinweise.join(" · ")}</div>
-              )}
+              {analysis?.hinweise?.length > 0 && <div className="banner banner-info">{analysis.hinweise.join(" · ")}</div>}
               <div className="banner banner-ok" style={{ padding: "6px 10px" }}>
                 Dateiname bleibt unverändert: <span className="mono">{sel.name}</span>
               </div>
@@ -287,7 +286,7 @@ export function PosteingangView({
                     <label>Vertragsakte</label>
                     <select className="select" value={form.vertragId} onChange={(e) => setForm({ ...form, vertragId: e.target.value })}>
                       <option value="">— bitte wählen —</option>
-                      {vertraege.map((v) => <option key={v.id} value={v.id}>{v.aktenNr} · {v.titel}</option>)}
+                      {vertraege.map((v) => <option key={v.id} value={v.id}>{v.aktenNr} · {v.titel} ({v.partner})</option>)}
                     </select>
                   </div>
                 )}
@@ -333,186 +332,152 @@ export function PosteingangView({
 }
 
 /* ------------------------------------------------------------------ */
-/* Rechnungseingangsbuch (Duplettenprüfung, dynamische Belegart, SEPA) */
+/* Rechnungseingangsbuch (360°-Detail, Edit, Delete, Beleg-Split)      */
+
+/* ------------------------------------------------------------------ */
+/* Rechnungen & Zahlungsfreigabe (Vollbreite + eigenes Aktenfenster)  */
 /* ------------------------------------------------------------------ */
 export function RechnungenView({
-  meta, personen, beteiligte, vertraege, personId, toast,
+  meta, personen, vertraege, personId, toast,
 }: {
-  meta: Meta; personen: Person[]; beteiligte: Beteiligter[]; vertraege: Vertrag[]; personId: number; toast: ToastFn;
+  meta: Meta; personen: Person[]; beteiligte: Beteiligter[]; vertraege: Vertrag[];
+  personId: number; viewMode?: ViewMode; onNav: (r: string) => void; toast: ToastFn;
 }) {
   const [rows, setRows] = useState<Rechnung[]>([]);
-  const [filter, setFilter] = useState("");
-  const [showNew, setShowNew] = useState(false);
-  const [dupWarn, setDupWarn] = useState<any[] | null>(null);
-  const [form, setForm] = useState<any>({
-    titel: "", belegart: "Rechnung", glaeubiger: "", rechnungsnummer: "",
-    rechnungsdatum: meta.today, faelligAm: "", betrag: "", iban: "", bic: "",
-    verwendungszweck: "", kategorie: "Finanzen", personId: String(personId || ""),
-    vertragId: "", beteiligterId: "", sepaManuellBestaetigt: false, sepaFreigegeben: false, notizen: "",
-  });
+  const [statusFilter, setStatusFilter] = useState("");
+  const [katFilter, setKatFilter] = useState("");
+  const [q, setQ] = useState("");
 
   const load = () => api.rechnungen(personId).then(setRows).catch((e) => toast(e.message, "err"));
-  useEffect(() => { load(); }, [personId]);
+  useEffect(() => {
+    load();
+    const h = () => load();
+    window.addEventListener("id365-data-changed", h);
+    return () => window.removeEventListener("id365-data-changed", h);
+  }, [personId]);
 
-  const filtered = rows.filter((r) => !filter || `${r.rechnungsNr} ${r.titel} ${r.glaeubiger} ${r.rechnungsnummer} ${r.status}`.toLowerCase().includes(filter.toLowerCase()));
+  const filtered = rows.filter((r) => {
+    if (statusFilter && r.status !== statusFilter) return false;
+    if (katFilter && r.kategorie !== katFilter) return false;
+    if (q && !`${r.rechnungsNr} ${r.titel} ${r.glaeubiger} ${r.rechnungsnummer} ${r.verwendungszweck}`.toLowerCase().includes(q.toLowerCase())) return false;
+    return true;
+  });
 
-  const save = async (ignoreDuplicates = false) => {
-    try {
-      const res = await api.createRechnung({
-        ...form,
-        personId: Number(form.personId || 0),
-        vertragId: Number(form.vertragId || 0),
-        beteiligterId: Number(form.beteiligterId || 0),
-        ignoreDuplicates,
-      });
-      if (res.duplicateWarning) {
-        setDupWarn(res.duplicates);
-        return;
-      }
-      toast(`Beleg ${res.rechnungsNr} gespeichert`, "ok");
-      setShowNew(false);
-      setDupWarn(null);
-      load();
-    } catch (e: any) { toast(e.message, "err"); }
-  };
+  const offen = filtered.filter((r) => r.status !== "Bezahlt" && r.status !== "Storniert");
+  const sumOffen = offen.reduce((s, r) => s + Number(r.betrag || 0), 0);
+  const ueberfaellig = offen.filter((r) => (r.faelligAm && r.faelligAm < meta.today) || /mahnung/i.test(r.status || ""));
+  const sepaFrei = offen.filter((r) => r.sepaFreigegeben);
 
   return (
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Rechnungseingangsbuch</h1>
-          <p className="page-sub">Duplettenprüfung · Dynamische Felder nach Belegart · SEPA-Freigabe ausschließlich manuell</p>
+          <h1 className="page-title">Rechnungseingangsbuch &amp; Belegakten</h1>
+          <p className="page-sub">Übersichtliche Vollbreiten-Liste · Manuelle SEPA-Freigabe · Doppelklick öffnet die Rechnungsmaske samt Beleg-eAkte im neuen Fenster</p>
         </div>
         <div className="toolbar">
-          <input className="input" style={{ width: 220 }} placeholder="Suchen …" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <a className="btn" href={`/api/berichte/rechnungen.pdf${personId ? `?personId=${personId}` : ""}`} target="_blank" rel="noreferrer">PDF-Bericht</a>
-          <button className="btn btn-primary" onClick={() => { setForm((f: any) => ({ ...f, personId: String(personId || ""), sepaFreigegeben: false, sepaManuellBestaetigt: false })); setDupWarn(null); setShowNew(true); }}>+ Beleg erfassen</button>
+          <a className="btn" href={`/api/berichte/rechnungen.pdf${personId ? `?personId=${personId}` : ""}`} target="_blank" rel="noreferrer">PDF-Rechnungsbuch</a>
+          <button className="btn btn-primary" onClick={() => openAkteFenster("rechnungen", "neu")}>+ Rechnung &amp; Beleg erfassen ↗</button>
         </div>
       </div>
 
+      <div className="kpi-grid">
+        <Kpi label="Offene Forderungen" value={fmtEur(sumOffen)} hint={`${offen.length} unbezahlte Posten`} tone={sumOffen > 0 ? "warn" : "ok"} />
+        <Kpi label="Überfällig / Mahnung" value={String(ueberfaellig.length)} hint={fmtEur(ueberfaellig.reduce((s, x) => s + x.betrag, 0))} tone={ueberfaellig.length > 0 ? "err" : "ok"} />
+        <Kpi label="SEPA manuell freigegeben" value={fmtEur(sepaFrei.reduce((s, x) => s + x.betrag, 0))} hint={`${sepaFrei.length} Posten bereit für XML-Lauf`} tone={sepaFrei.length > 0 ? "ok" : undefined} />
+        <Kpi label="Gesamtbestand (Filter)" value={String(filtered.length)} hint={`${rows.filter((r) => r.status === "Bezahlt").length} erledigt`} />
+      </div>
+
       <div className="card">
+        <div className="card-head">
+          <div className="toolbar" style={{ flex: 1 }}>
+            <input className="input" style={{ maxWidth: 280 }} placeholder="Gläubiger, Rechnungs-Nr., Betreff …" value={q} onChange={(e) => setQ(e.target.value)} />
+            <select className="select" style={{ maxWidth: 175 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Alle Status</option>
+              <option>Offen</option><option>In Prüfung</option><option>Teilbezahlt</option><option>Mahnung</option><option>Bezahlt</option><option>Storniert</option>
+            </select>
+            <select className="select" style={{ maxWidth: 195 }} value={katFilter} onChange={(e) => setKatFilter(e.target.value)}>
+              <option value="">Alle Kategorien</option>
+              {meta.rules.kategorien.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </div>
+          <span className="muted" style={{ fontSize: 12 }}>Doppelklick öffnet Rechnung &amp; eAkte im neuen Fenster</span>
+        </div>
         <div className="table-wrap">
           <table className="tbl">
             <thead>
-              <tr><th>Nr.</th><th>Belegart</th><th>Gläubiger / Titel</th><th>Ext. Re.-Nr.</th><th>Fällig</th><th className="num">Betrag</th><th>Status</th><th>SEPA</th><th>Aktion</th></tr>
+              <tr>
+                <th>Beleg-Nr.</th>
+                <th>Gläubiger / Gegenstand</th>
+                <th>Verknüpfter Vertrag</th>
+                <th>Fällig am</th>
+                <th className="num">Betrag</th>
+                <th>SEPA-Freigabe</th>
+                <th>Status</th>
+                <th>Belegakte &amp; Bearbeiten</th>
+              </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 && <tr><td colSpan={9} className="muted">Keine Rechnungen gefunden.</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={8} className="muted">Keine Rechnungen für diesen Filter gefunden.</td></tr>}
               {filtered.map((r) => (
-                <tr key={r.id}>
-                  <td className="mono">{r.rechnungsNr}</td>
-                  <td><Pill label={r.belegart} /></td>
-                  <td><strong>{r.glaeubiger || r.titel}</strong><div className="muted" style={{ fontSize: 11.5 }}>{r.titel}{r.periode ? ` · ${r.periode}` : ""}</div></td>
-                  <td className="mono">{r.rechnungsnummer || "–"}</td>
-                  <td className="num">{fmtDate(r.faelligAm)}</td>
+                <tr key={r.id} className="clickable" onDoubleClick={() => openAkteFenster("rechnungen", r.id)}>
+                  <td className="mono">
+                    <strong>{r.rechnungsNr}</strong>
+                    <div className="muted" style={{ fontSize: 11 }}>{r.belegart || "Rechnung"}</div>
+                  </td>
+                  <td>
+                    <strong>{r.glaeubiger || r.titel}</strong>
+                    <div className="muted" style={{ fontSize: 11.5 }}>
+                      {r.titel}{r.rechnungsnummer ? ` · Rg.-Nr. ${r.rechnungsnummer}` : ""}{r.personId ? ` · ${personen.find((p) => p.id === r.personId)?.name || ""}` : ""}
+                    </div>
+                  </td>
+                  <td>{r.vertragId ? <VertragBadge vertragId={r.vertragId} vertraege={vertraege} /> : <span className="muted">–</span>}</td>
+                  <td className="num">
+                    {fmtDate(r.faelligAm)}
+                    {r.faelligAm && r.faelligAm < meta.today && r.status !== "Bezahlt" && <div><Pill label="Überfällig" tone="err" /></div>}
+                  </td>
                   <td className="num"><strong>{fmtEur(r.betrag)}</strong></td>
-                  <td><Pill label={r.status} /></td>
                   <td>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, cursor: "pointer" }}>
-                      <input type="checkbox" checked={r.sepaFreigegeben} onChange={async (e) => {
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${r.sepaFreigegeben ? "btn-primary" : ""}`}
+                      title="Manuelle SEPA-Freigabe ein-/ausschalten (niemals automatisch)"
+                      onClick={async (e) => {
+                        e.stopPropagation();
                         try {
-                          await api.updateRechnung(r.id, { sepaFreigegeben: e.target.checked });
-                          toast(e.target.checked ? "Manuell für SEPA freigegeben" : "SEPA-Freigabe entfernt", "ok");
+                          await api.freigabeRechnung(r.id, !r.sepaFreigegeben);
+                          notifyDataChanged("rechnungen");
                           load();
+                          toast(!r.sepaFreigegeben ? "Manuell für SEPA freigegeben" : "SEPA-Freigabe entzogen", "info");
                         } catch (err: any) { toast(err.message, "err"); }
-                      }} />
-                      {r.sepaFreigegeben ? "Frei" : "Nein"}
-                    </label>
+                      }}
+                    >
+                      {r.sepaFreigegeben ? "✓ Freigegeben" : "Freigeben"}
+                    </button>
                   </td>
-                  <td>
-                    {r.status !== "Bezahlt" && (
-                      <button className="btn btn-sm" onClick={async () => {
-                        try { await api.updateRechnung(r.id, { status: "Bezahlt" }); toast("Als bezahlt markiert", "ok"); load(); } catch (err: any) { toast(err.message, "err"); }
-                      }}>Bezahlt</button>
-                    )}
-                  </td>
+                  <td><Pill label={r.status} /></td>
+                  <td><OpenAkteBtn modul="rechnungen" recordId={r.id} label="📁 Belegakte & Bearbeiten ↗" /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
-
-      {showNew && (
-        <Modal
-          title="Neuen Beleg erfassen"
-          onClose={() => setShowNew(false)}
-          footer={
-            <>
-              <button className="btn" onClick={() => setShowNew(false)}>Abbrechen</button>
-              {dupWarn && <button className="btn btn-danger" onClick={() => save(true)}>Trotz Duplettenwarnung speichern</button>}
-              <button className="btn btn-primary" onClick={() => save(false)}>Prüfen &amp; Speichern</button>
-            </>
-          }
-        >
-          {dupWarn && (
-            <div className="banner banner-warn">
-              <strong>Mögliche Duplette erkannt!</strong>
-              <ul style={{ margin: "6px 0 0 18px" }}>
-                {dupWarn.map((d) => <li key={d.id}>#{d.id} {d.rechnungsnummer} ({fmtEur(d.betrag)}) – {d.gruende.join(", ")} [{d.score}%]</li>)}
-              </ul>
-            </div>
-          )}
-          <div className="form-grid">
-            <div className="field">
-              <label>Belegart</label>
-              <select className="select" value={form.belegart} onChange={(e) => setForm({ ...form, belegart: e.target.value })}>
-                {meta.rules.belegarten.map((b) => <option key={b}>{b}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label>Kontakt übernehmen (Beteiligte)</label>
-              <select className="select" value={form.beteiligterId} onChange={(e) => {
-                const b = beteiligte.find((x) => x.id === Number(e.target.value));
-                setForm({ ...form, beteiligterId: e.target.value, glaeubiger: b?.name || form.glaeubiger, iban: b?.iban || form.iban, bic: b?.bic || form.bic });
-              }}>
-                <option value="">— manuell —</option>
-                {beteiligte.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.art})</option>)}
-              </select>
-            </div>
-            <div className="field"><label>Gläubiger / Empfänger *</label><input className="input" value={form.glaeubiger} onChange={(e) => setForm({ ...form, glaeubiger: e.target.value })} /></div>
-            <div className="field"><label>Titel / Kurzbeschreibung *</label><input className="input" value={form.titel} onChange={(e) => setForm({ ...form, titel: e.target.value })} /></div>
-            <div className="field"><label>Externe Rechnungsnummer</label><input className="input" value={form.rechnungsnummer} onChange={(e) => setForm({ ...form, rechnungsnummer: e.target.value })} /></div>
-            <div className="field"><label>Betrag (€) *</label><input className="input" placeholder="0,00" value={form.betrag} onChange={(e) => setForm({ ...form, betrag: e.target.value })} /></div>
-            <div className="field"><label>Rechnungsdatum</label><input type="date" className="input" value={form.rechnungsdatum} onChange={(e) => setForm({ ...form, rechnungsdatum: e.target.value })} /></div>
-            <div className="field"><label>Fällig am</label><input type="date" className="input" value={form.faelligAm} onChange={(e) => setForm({ ...form, faelligAm: e.target.value })} /></div>
-            <div className="field"><label>Person / Haushalt</label>
-              <select className="select" value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })}>
-                <option value="">— allgemein —</option>
-                {personen.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </div>
-            <div className="field"><label>Vertragsakte (optional)</label>
-              <select className="select" value={form.vertragId} onChange={(e) => setForm({ ...form, vertragId: e.target.value })}>
-                <option value="">— keine —</option>
-                {vertraege.map((v) => <option key={v.id} value={v.id}>{v.aktenNr} · {v.titel}</option>)}
-              </select>
-            </div>
-            <div className="field"><label>IBAN (Empfänger)</label><input className="input mono" placeholder="DE..." value={form.iban} onChange={(e) => setForm({ ...form, iban: e.target.value })} /></div>
-            <div className="field"><label>Verwendungszweck</label><input className="input" value={form.verwendungszweck} onChange={(e) => setForm({ ...form, verwendungszweck: e.target.value })} /></div>
-            {form.belegart === "Mahnung" && (
-              <div className="banner banner-err col-span-2" style={{ margin: 0 }}>Mahnung: Bitte Mahngebühr, Ursprungsrechnungsnummer und Zahlungsfrist im Titel/Notizfeld vermerken.</div>
-            )}
-            <div className="field col-span-2 field-check" style={{ paddingTop: 2 }}>
-              <input id="sepaMan" type="checkbox" checked={form.sepaFreigegeben} onChange={(e) => setForm({ ...form, sepaFreigegeben: e.target.checked, sepaManuellBestaetigt: e.target.checked })} />
-              <label htmlFor="sepaMan" style={{ margin: 0 }}>Explizit manuell für den nächsten SEPA-Zahlungslauf freigeben (Standard: AUS)</label>
-            </div>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Ratenzahlungspläne + Zahlungsbuchung + PDF-Nachverfolgungsformular */
+/* Ratenzahlungspläne (360°-Detail, Edit, Delete, Ratenbuchung & PDF) */
 /* ------------------------------------------------------------------ */
 export function RatenplaeneView({ personen, personId, meta, toast }: { personen: Person[]; personId: number; meta: Meta; toast: ToastFn }) {
   const [rows, setRows] = useState<Ratenplan[]>([]);
   const [sel, setSel] = useState<Ratenplan | null>(null);
   const [showNew, setShowNew] = useState(false);
-  const [form, setForm] = useState({ titel: "", glaeubiger: "", aktenzeichen: "", gesamtbetrag: "", anzahlRaten: "6", rateBetrag: "", ersteRateAm: meta.today, personId: String(personId || "") });
-  const load = () => api.ratenplaene(personId).then((r) => { setRows(r); if (sel) setSel(r.find((x) => x.id === sel.id) || null); }).catch((e) => toast(e.message, "err"));
+  const [editPlan, setEditPlan] = useState<any | null>(null);
+  const [delPlan, setDelPlan] = useState<Ratenplan | null>(null);
+  const [form, setForm] = useState({ titel: "", glaeubiger: "", aktenzeichen: "", gesamtbetrag: "", anzahlRaten: "6", rateBetrag: "", ersteRateAm: meta.today, personId: String(personId || ""), notizen: "" });
+  const load = () => api.ratenplaene(personId).then((r) => { setRows(r); if (sel) setSel(r.find((x) => x.id === sel.id) || r[0] || null); else if (r[0]) setSel(r[0]); }).catch((e) => toast(e.message, "err"));
   useEffect(() => { load(); }, [personId]);
 
   return (
@@ -520,7 +485,7 @@ export function RatenplaeneView({ personen, personId, meta, toast }: { personen:
       <div className="page-head">
         <div>
           <h1 className="page-title">Ratenzahlungspläne</h1>
-          <p className="page-sub">Ratenplan-Generator, Zahlungsbuchung &amp; druckbares PDF-Nachverfolgungsformular</p>
+          <p className="page-sub">Ratenplan-Generator, Bearbeitung, Zahlungsbuchung &amp; druckbares PDF-Nachverfolgungsformular</p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowNew(true)}>+ Ratenplan anlegen</button>
       </div>
@@ -547,10 +512,22 @@ export function RatenplaeneView({ personen, personId, meta, toast }: { personen:
         <div className="card">
           <div className="card-head">
             <h2 className="card-title">{sel ? `${sel.planNr} · ${sel.titel}` : "Plan auswählen"}</h2>
-            {sel && <a className="btn btn-sm btn-primary" href={`/api/ratenplaene/${sel.id}/pdf`} target="_blank" rel="noreferrer">PDF-Formular drucken</a>}
+            {sel && (
+              <div className="toolbar">
+                <OpenAkteBtn modul="ratenplaene" recordId={sel.id} label="📁 eAkte & Bearbeiten ↗" />
+                <a className="btn btn-sm btn-primary" href={`/api/ratenplaene/${sel.id}/pdf`} target="_blank" rel="noreferrer">PDF-Formular</a>
+                <button className="btn btn-sm btn-danger" onClick={() => setDelPlan(sel)}>Löschen</button>
+              </div>
+            )}
           </div>
-          {!sel ? <div className="card-body muted">Wählen Sie einen Ratenplan, um Raten abzuhaken oder das PDF-Nachverfolgungsformular zu öffnen.</div> : (
-            <div className="card-body" style={{ padding: 0 }}>
+          {!sel ? <div className="card-body muted">Wählen Sie einen Ratenplan aus.</div> : (
+            <div className="card-body">
+              <KeyValGrid items={[
+                { label: "Gläubiger", value: sel.glaeubiger || "–" },
+                { label: "Aktenzeichen", value: <span className="mono">{sel.aktenzeichen || "–"}</span> },
+                { label: "Gezahlt / Gesamt", value: `${fmtEur(sel.summary.gezahltSumme)} / ${fmtEur(sel.summary.planSumme)}` },
+                { label: "Offene Raten", value: `${sel.summary.offeneRaten} von ${sel.summary.anzahlRaten}` },
+              ]} />
               <div className="table-wrap">
                 <table className="tbl">
                   <thead><tr><th>#</th><th>Fällig</th><th className="num">Soll</th><th className="num">Gezahlt</th><th>Status</th><th>Aktion</th></tr></thead>
@@ -599,17 +576,43 @@ export function RatenplaeneView({ personen, personId, meta, toast }: { personen:
             <div className="field"><label>Titel *</label><input className="input" value={form.titel} onChange={(e) => setForm({ ...form, titel: e.target.value })} /></div>
             <div className="field"><label>Gläubiger *</label><input className="input" value={form.glaeubiger} onChange={(e) => setForm({ ...form, glaeubiger: e.target.value })} /></div>
             <div className="field"><label>Aktenzeichen</label><input className="input" value={form.aktenzeichen} onChange={(e) => setForm({ ...form, aktenzeichen: e.target.value })} /></div>
-            <div className="field"><label>Gesamtbetrag (€) *</label><input className="input" value={form.gesamtbetrag} onChange={(e) => setForm({ ...form, gesamtbetrag: e.target.value })} /></div>
+            <div className="field"><label>Gesamtbetrag (€) *</label><input className="input num" value={form.gesamtbetrag} onChange={(e) => setForm({ ...form, gesamtbetrag: e.target.value })} /></div>
             <div className="field"><label>Anzahl Raten</label><input type="number" className="input" value={form.anzahlRaten} onChange={(e) => setForm({ ...form, anzahlRaten: e.target.value })} /></div>
-            <div className="field"><label>Alternativ feste Rate (€)</label><input className="input" placeholder="optional" value={form.rateBetrag} onChange={(e) => setForm({ ...form, rateBetrag: e.target.value })} /></div>
+            <div className="field"><label>Alternativ feste Rate (€)</label><input className="input num" placeholder="optional" value={form.rateBetrag} onChange={(e) => setForm({ ...form, rateBetrag: e.target.value })} /></div>
             <div className="field"><label>Erste Rate am</label><input type="date" className="input" value={form.ersteRateAm} onChange={(e) => setForm({ ...form, ersteRateAm: e.target.value })} /></div>
             <div className="field"><label>Person</label>
               <select className="select" value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })}>
                 <option value="">— allgemein —</option>{personen.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
+            <div className="field col-span-2"><label>Notizen</label><textarea className="textarea" value={form.notizen} onChange={(e) => setForm({ ...form, notizen: e.target.value })} /></div>
           </div>
         </Modal>
+      )}
+
+      {editPlan && (
+        <Modal title="Ratenplan-Stammdaten bearbeiten" onClose={() => setEditPlan(null)} footer={
+          <>
+            <button className="btn" onClick={() => setEditPlan(null)}>Abbrechen</button>
+            <button className="btn btn-primary" onClick={async () => {
+              try { await api.updateRatenplan(editPlan.id, editPlan); toast("Ratenplan aktualisiert", "ok"); setEditPlan(null); load(); } catch (e: any) { toast(e.message, "err"); }
+            }}>Speichern</button>
+          </>
+        }>
+          <div className="form-grid">
+            <div className="field"><label>Titel</label><input className="input" value={editPlan.titel} onChange={(e) => setEditPlan({ ...editPlan, titel: e.target.value })} /></div>
+            <div className="field"><label>Gläubiger</label><input className="input" value={editPlan.glaeubiger} onChange={(e) => setEditPlan({ ...editPlan, glaeubiger: e.target.value })} /></div>
+            <div className="field"><label>Aktenzeichen</label><input className="input" value={editPlan.aktenzeichen} onChange={(e) => setEditPlan({ ...editPlan, aktenzeichen: e.target.value })} /></div>
+            <div className="field"><label>Status</label><select className="select" value={editPlan.status} onChange={(e) => setEditPlan({ ...editPlan, status: e.target.value })}><option>Aktiv</option><option>Pausiert</option><option>Erledigt</option></select></div>
+            <div className="field col-span-2"><label>Notizen</label><textarea className="textarea" value={editPlan.notizen} onChange={(e) => setEditPlan({ ...editPlan, notizen: e.target.value })} /></div>
+          </div>
+        </Modal>
+      )}
+
+      {delPlan && (
+        <ConfirmModal title="Ratenplan löschen?" message={`Ratenplan ${delPlan.planNr} (${delPlan.titel}) wirklich löschen?`} danger confirmLabel="Löschen" onCancel={() => setDelPlan(null)} onConfirm={async () => {
+          try { await api.deleteRatenplan(delPlan.id); toast("Ratenplan gelöscht", "ok"); setDelPlan(null); setSel(null); load(); } catch (e: any) { toast(e.message, "err"); }
+        }} />
       )}
     </div>
   );
@@ -621,6 +624,7 @@ export function RatenplaeneView({ personen, personId, meta, toast }: { personen:
 export function BankView({ personId, rechnungen, vertraege, toast }: { personId: number; rechnungen: Rechnung[]; vertraege: Vertrag[]; toast: ToastFn }) {
   const [rows, setRows] = useState<BankTx[]>([]);
   const [sel, setSel] = useState<BankTx | null>(null);
+  const [delTx, setDelTx] = useState<BankTx | null>(null);
   const [zielTyp, setZielTyp] = useState("vertrag");
   const [zielId, setZielId] = useState("");
   const load = () => api.bank(personId).then(setRows).catch((e) => toast(e.message, "err"));
@@ -650,19 +654,19 @@ export function BankView({ personId, rechnungen, vertraege, toast }: { personId:
       <div className="card">
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>Datum</th><th>Gegenkonto / Verwendungszweck</th><th className="num">Betrag</th><th>Status</th><th>Aktion</th></tr></thead>
+            <thead><tr><th>Datum</th><th>Gegenkonto / Verwendungszweck</th><th>Vertrag / Beleg</th><th className="num">Betrag</th><th>Status</th><th>Aktion</th></tr></thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={5} className="muted">Noch keine Kontoumsätze importiert.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={6} className="muted">Noch keine Kontoumsätze importiert.</td></tr>}
               {rows.map((tx) => (
                 <tr key={tx.id}>
                   <td className="num">{fmtDate(tx.buchungsdatum)}</td>
                   <td><strong>{tx.gegenkonto || tx.titel}</strong><div className="muted" style={{ fontSize: 11.5 }}>{tx.verwendungszweck}</div></td>
+                  <td>{tx.vertragId ? <VertragBadge vertragId={tx.vertragId} vertraege={vertraege} /> : tx.rechnungId ? <Pill label={`Beleg #${tx.rechnungId}`} tone="info" /> : "–"}</td>
                   <td className="num" style={{ color: tx.betrag < 0 ? "#991b1b" : "#166534", fontWeight: 600 }}>{fmtEur(tx.betrag)}</td>
                   <td><Pill label={tx.abgleichStatus} /> {tx.gesperrt && <Pill label="Vertrags-Lock" tone="err" />}</td>
-                  <td>
-                    {tx.gesperrt ? <span className="muted" style={{ fontSize: 11.5 }}>Gesperrt</span> : (
-                      <button className="btn btn-sm" onClick={() => { setSel(tx); setZielTyp("rechnung"); setZielId(""); }}>Abgleichen</button>
-                    )}
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {!tx.gesperrt && <button className="btn btn-sm" onClick={() => { setSel(tx); setZielTyp("rechnung"); setZielId(""); }}>Abgleichen</button>}{" "}
+                    <button className="btn btn-sm btn-danger" onClick={() => setDelTx(tx)}>✕</button>
                   </td>
                 </tr>
               ))}
@@ -708,6 +712,12 @@ export function BankView({ personId, rechnungen, vertraege, toast }: { personId:
             )}
           </div>
         </Modal>
+      )}
+
+      {delTx && (
+        <ConfirmModal title="Kontoumsatz löschen?" message={`Buchung "${delTx.gegenkonto || delTx.titel}" (${fmtEur(delTx.betrag)}) löschen?`} danger confirmLabel="Löschen" onCancel={() => setDelTx(null)} onConfirm={async () => {
+          try { await api.deleteBank(delTx.id); toast("Buchung gelöscht", "ok"); setDelTx(null); load(); } catch (e: any) { toast(e.message, "err"); }
+        }} />
       )}
     </div>
   );
@@ -807,195 +817,122 @@ export function SepaView({ personId, meta, toast }: { personId: number; meta: Me
 }
 
 /* ------------------------------------------------------------------ */
-/* Vertragsakten (kategoriebasiert, period. Rechnungen, Split-Screen)  */
+/* Vertragsakten: Alle vertragsspezifischen Felder + Fachfunktionen   */
+
 /* ------------------------------------------------------------------ */
-export function VertraegeView({ meta, personen, beteiligte, personId, toast }: { meta: Meta; personen: Person[]; beteiligte: Beteiligter[]; personId: number; toast: ToastFn }) {
+/* Vertragsakten (24 Vertragstypen, Fachrechner & eAkte im Fenster)   */
+/* ------------------------------------------------------------------ */
+export function VertraegeView({
+  meta, personen, personId, onChanged, toast,
+}: {
+  meta: Meta; personen: Person[]; beteiligte: Beteiligter[]; personId: number; viewMode?: ViewMode;
+  onNav: (r: string) => void; onChanged?: () => void; toast: ToastFn;
+}) {
   const [rows, setRows] = useState<Vertrag[]>([]);
-  const [sel, setSel] = useState<Vertrag | null>(null);
-  const [spOpen, setSpOpen] = useState(false); // einklappbare SharePoint-Ansicht!
-  const [docs, setDocs] = useState<any[]>([]);
-  const [selDoc, setSelDoc] = useState<any>(null);
-  const [showNew, setShowNew] = useState(false);
-  const [form, setForm] = useState<any>({ kategorie: "Wohnen", typId: "mietvertrag", titel: "", partner: "", beteiligterId: "", vertragsnummer: "", kundennummer: "", betrag: "", intervall: "monatlich", beginn: "", ende: "", personId: String(personId || ""), notizen: "", zusatzdaten: {} });
+  const [katFilter, setKatFilter] = useState("");
+  const [typFilter, setTypFilter] = useState("");
+  const [q, setQ] = useState("");
 
-  const load = () => api.vertraege(personId).then((r) => { setRows(r); if (sel) setSel(r.find((x) => x.id === sel.id) || null); }).catch((e) => toast(e.message, "err"));
-  useEffect(() => { load(); }, [personId]);
-
+  const load = () => api.vertraege(personId).then((r) => { setRows(r); if (onChanged) onChanged(); }).catch((e) => toast(e.message, "err"));
   useEffect(() => {
-    if (sel?.ordnerPfad) {
-      api.ordnerDateien(sel.ordnerPfad).then(setDocs).catch(() => setDocs([]));
-    } else setDocs([]);
-    setSelDoc(null);
-  }, [sel?.id]);
+    load();
+    const h = () => load();
+    window.addEventListener("id365-data-changed", h);
+    return () => window.removeEventListener("id365-data-changed", h);
+  }, [personId]);
 
-  const catTypes = meta.aktentypen.filter((t) => t.kategorie === form.kategorie);
-  const activeType = meta.aktentypen.find((t) => t.id === form.typId) || catTypes[0];
+  const filtered = rows.filter((v) => {
+    if (katFilter && v.kategorie !== katFilter) return false;
+    if (typFilter && v.typId !== typFilter) return false;
+    if (q && !`${v.aktenNr} ${v.titel} ${v.partner} ${v.vertragsnummer} ${v.kundennummer} ${v.typLabel || ""}`.toLowerCase().includes(q.toLowerCase())) return false;
+    return true;
+  });
+
+  const aktiv = filtered.filter((v) => v.status === "Aktiv");
+  const monatsFix = aktiv.reduce((s, v) => {
+    const b = Number(v.betrag || 0);
+    const iv = (v.intervall || "monatlich").toLowerCase();
+    if (iv.startsWith("j")) return s + b / 12;
+    if (iv.startsWith("q") || iv.includes("viertel")) return s + b / 3;
+    if (iv.startsWith("halb")) return s + b / 6;
+    return s + b;
+  }, 0);
+  const typCount = new Set(rows.map((v) => v.typId).filter(Boolean)).size;
 
   return (
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Vertragsakten</h1>
-          <p className="page-sub">Kategoriebasierte Typen &amp; Zusatzfelder · Periodische Rechnungen mit Duplettenschutz · Journal/PDF · Split-Screen-Vorschau</p>
+          <h1 className="page-title">Vertragsakten-Register (24 Vertragstypen &amp; eAkte)</h1>
+          <p className="page-sub">Alle typspezifischen Vertragsfelder, Fachrechner (§ 558 BGB Mieterhöhung, Strom/Gas-Jahresprognose, AfA, Kündigungsschreiben) &amp; Vertrags-eAkte im eigenen Fenster</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowNew(true)}>+ Akte anlegen</button>
+        <div className="toolbar">
+          <button className="btn btn-primary" onClick={() => openAkteFenster("vertraege", "neu")}>+ Neue Vertragsakte eröffnen ↗</button>
+        </div>
       </div>
 
-      <div className="split">
-        <div className="card">
-          <div className="table-wrap">
-            <table className="tbl">
-              <thead><tr><th>Nr.</th><th>Kategorie / Titel</th><th>Partner</th><th className="num">Beitrag</th><th>Status</th></tr></thead>
-              <tbody>
-                {rows.length === 0 && <tr><td colSpan={5} className="muted">Keine Vertragsakten vorhanden.</td></tr>}
-                {rows.map((v) => (
-                  <tr key={v.id} className={`clickable ${sel?.id === v.id ? "selected" : ""}`} onClick={() => setSel(v)}>
-                    <td className="mono">{v.aktenNr}</td>
-                    <td><strong>{v.titel}</strong><div className="muted" style={{ fontSize: 11.5 }}>{v.kategorie} · {v.typLabel}</div></td>
-                    <td>{v.partner || "–"}</td>
-                    <td className="num">{fmtEur(v.betrag)}<div className="muted" style={{ fontSize: 11 }}>{v.intervall}</div></td>
-                    <td><Pill label={v.status} /></td>
+      <div className="kpi-grid">
+        <Kpi label="Aktive Vertragsakten" value={String(aktiv.length)} hint={`${filtered.length} Verträge gesamt im Filter`} />
+        <Kpi label="Monatliche Belastung" value={fmtEur(monatsFix)} hint="Umgerechnet auf Monatsbasis" />
+        <Kpi label="Jahresvolumen" value={fmtEur(monatsFix * 12)} hint="Laufende Vertragsbindung / Jahr" />
+        <Kpi label="Aktentypen genutzt" value={`${typCount} / ${meta.aktentypen.length}`} hint="Spezifische Fachmasken verfügbar" tone="ok" />
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div className="toolbar" style={{ flex: 1 }}>
+            <input className="input" style={{ maxWidth: 270 }} placeholder="Akten-Nr., Vertrag, Partner, Nr. suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
+            <select className="select" style={{ maxWidth: 190 }} value={katFilter} onChange={(e) => setKatFilter(e.target.value)}>
+              <option value="">Alle Kategorien</option>
+              {Array.from(new Set(meta.aktentypen.map((t) => t.kategorie))).map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <select className="select" style={{ maxWidth: 230 }} value={typFilter} onChange={(e) => setTypFilter(e.target.value)}>
+              <option value="">Alle {meta.aktentypen.length} Vertragstypen</option>
+              {meta.aktentypen.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </select>
+          </div>
+          <span className="muted" style={{ fontSize: 12 }}>Doppelklick öffnet die typspezifische Vertragsmaske inkl. eAkte im neuen Fenster</span>
+        </div>
+        <div className="table-wrap">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Akten-Nr.</th>
+                <th>Vertragsbezeichnung &amp; Partner</th>
+                <th>Vertragstyp (Schema)</th>
+                <th>Vertrags- / Kd.-Nr.</th>
+                <th>Beginn / Ablauf</th>
+                <th>Künd.-Frist</th>
+                <th className="num">Beitrag / Entgelt</th>
+                <th>Status</th>
+                <th>Vertragsakte &amp; Fachmaske</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 && <tr><td colSpan={9} className="muted">Keine Vertragsakten für diesen Filter gefunden.</td></tr>}
+              {filtered.map((v) => {
+                const typ = meta.aktentypen.find((t) => t.id === v.typId);
+                return (
+                  <tr key={v.id} className="clickable" onDoubleClick={() => openAkteFenster("vertraege", v.id)}>
+                    <td className="mono"><strong>{v.aktenNr}</strong></td>
+                    <td>
+                      <strong>{v.titel}</strong>
+                      <div className="muted" style={{ fontSize: 11.5 }}>{v.partner || "–"}{v.personId ? ` · ${personen.find((p) => p.id === v.personId)?.name || ""}` : ""}</div>
+                    </td>
+                    <td><Pill label={typ?.label || v.typLabel || v.typId || "Vertrag"} tone="info" /></td>
+                    <td className="mono">{v.vertragsnummer || v.kundennummer || "–"}</td>
+                    <td className="num">{fmtDate(v.beginn)}{v.ende ? ` – ${fmtDate(v.ende)}` : ""}</td>
+                    <td className="num">{v.kuendigungsfristMonate ? `${v.kuendigungsfristMonate} Mon.` : "–"}</td>
+                    <td className="num"><strong>{fmtEur(v.betrag)}</strong> <span className="muted" style={{ fontSize: 11 }}>/{(v.intervall || "mtl.").slice(0, 3)}</span></td>
+                    <td><Pill label={v.status || "Aktiv"} /></td>
+                    <td><OpenAkteBtn modul="vertraege" recordId={v.id} label="📁 Vertragsakte & Bearbeiten ↗" /></td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-head">
-            <h2 className="card-title">{sel ? `${sel.aktenNr} · ${sel.titel}` : "Akte auswählen"}</h2>
-            {sel && (
-              <div className="toolbar">
-                <button className="btn btn-sm btn-primary" onClick={async () => {
-                  try {
-                    const r = await api.createVertragsRechnung(sel.id);
-                    if (r.duplicateWarning) toast(`Bereits vorhanden: ${r.rechnungsnummer} (${r.periode})`, "info");
-                    else toast(`Vertragsrechnung ${r.rechnungsNr} (${r.periode}) erzeugt`, "ok");
-                    load();
-                  } catch (e: any) { toast(e.message, "err"); }
-                }}>Periodische Rechnung</button>
-                <a className="btn btn-sm" href={`/api/vertraege/${sel.id}/pdf`} target="_blank" rel="noreferrer">Journal PDF</a>
-              </div>
-            )}
-          </div>
-          {!sel ? <div className="card-body muted">Wählen Sie eine Vertragsakte aus, um Details, Dokumente und die SharePoint-Verknüpfung zu öffnen.</div> : (
-            <div className="card-body">
-              <div className="form-grid" style={{ marginBottom: 12 }}>
-                <div><span className="muted">Partner:</span> <strong>{sel.partner || "–"}</strong></div>
-                <div><span className="muted">Vertrags-/Kundennr.:</span> <span className="mono">{sel.vertragsnummer || sel.kundennummer || "–"}</span></div>
-                <div><span className="muted">Nächste Rechnung:</span> {fmtDate(sel.naechsteRechnungAm)}</div>
-                <div><span className="muted">Laufzeit:</span> {fmtDate(sel.beginn)} – {fmtDate(sel.ende)}</div>
-              </div>
-
-              <button className="btn btn-sm" onClick={() => setSpOpen((o) => !o)} style={{ marginBottom: 10 }}>
-                {spOpen ? "▼ SharePoint-Integration einklappen" : "▶ SharePoint-Integration & Ordnerpfad anzeigen"}
-              </button>
-              {spOpen && (
-                <div className="banner banner-info">
-                  <div><strong>Ablageordner:</strong> <span className="mono">{sel.ordnerPfad || "–"}</span></div>
-                  {sel.ordnerUrl && <a href={sel.ordnerUrl} target="_blank" rel="noreferrer">In SharePoint öffnen ↗</a>}
-                </div>
-              )}
-
-              <h3 style={{ fontSize: 12.5, margin: "8px 0 6px" }}>Dokumente im Aktenordner ({docs.length})</h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 8 }}>
-                {docs.length === 0 && <div className="muted">Noch keine Dokumente abgelegt.</div>}
-                {docs.map((d) => (
-                  <button key={d.driveItemId} className={`btn btn-sm ${selDoc?.driveItemId === d.driveItemId ? "btn-primary" : ""}`} style={{ justifyContent: "space-between" }} onClick={() => setSelDoc(d)}>
-                    <span className="truncate">{d.name}</span><span className="muted">{fmtDate(d.datum || d.created)}</span>
-                  </button>
-                ))}
-              </div>
-              {selDoc && (
-                <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-                  <iframe className="preview-frame" style={{ height: 220, marginBottom: 8 }} title="Dokumentvorschau" src={`/api/datei/${encodeURIComponent(selDoc.driveItemId)}?name=${encodeURIComponent(selDoc.name)}&inline=true`} />
-                  <div className="form-grid">
-                    <div className="field"><label>Dokumentart</label>
-                      <select className="select" value={selDoc.dokumentart || ""} onChange={(e) => setSelDoc({ ...selDoc, dokumentart: e.target.value })}>
-                        {meta.rules.dokumentarten.map((x) => <option key={x}>{x}</option>)}
-                      </select>
-                    </div>
-                    <div className="field"><label>Datum</label><input type="date" className="input" value={selDoc.datum || ""} onChange={(e) => setSelDoc({ ...selDoc, datum: e.target.value })} /></div>
-                  </div>
-                  <div style={{ marginTop: 8, textAlign: "right" }}>
-                    <button className="btn btn-sm btn-primary" onClick={async () => {
-                      await api.updateAblageMeta(selDoc.listItemId, { dokumentart: selDoc.dokumentart, datum: selDoc.datum });
-                      toast("Metadaten gespeichert", "ok");
-                    }}>Metadaten speichern</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
-
-      {showNew && (
-        <Modal title="Neue Akte nach Archiv-Kategorie anlegen" onClose={() => setShowNew(false)} footer={
-          <>
-            <button className="btn" onClick={() => setShowNew(false)}>Abbrechen</button>
-            <button className="btn btn-primary" onClick={async () => {
-              try {
-                const r = await api.createVertrag({ ...form, personId: Number(form.personId || 0), beteiligterId: Number(form.beteiligterId || 0) });
-                toast(`Akte ${r.aktenNr} angelegt`, "ok"); setShowNew(false); load();
-              } catch (e: any) { toast(e.message, "err"); }
-            }}>Akte anlegen</button>
-          </>
-        }>
-          <div className="form-grid">
-            <div className="field"><label>Archiv-Kategorie</label>
-              <select className="select" value={form.kategorie} onChange={(e) => {
-                const k = e.target.value;
-                const first = meta.aktentypen.find((t) => t.kategorie === k);
-                setForm({ ...form, kategorie: k, typId: first?.id || "allgemein", zusatzdaten: {} });
-              }}>
-                {meta.rules.kategorien.filter((k) => k !== "Steuer").map((k) => <option key={k}>{k}</option>)}
-              </select>
-            </div>
-            <div className="field"><label>Aktentyp</label>
-              <select className="select" value={form.typId} onChange={(e) => setForm({ ...form, typId: e.target.value, zusatzdaten: {} })}>
-                {catTypes.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              </select>
-            </div>
-            <div className="field"><label>Titel *</label><input className="input" value={form.titel} onChange={(e) => setForm({ ...form, titel: e.target.value })} /></div>
-            <div className="field"><label>Vertragspartner (aus Liste)</label>
-              <select className="select" value={form.beteiligterId} onChange={(e) => {
-                const b = beteiligte.find((x) => x.id === Number(e.target.value));
-                setForm({ ...form, beteiligterId: e.target.value, partner: b?.name || form.partner, kundennummer: b?.kundennummer || form.kundennummer });
-              }}>
-                <option value="">— manuell —</option>{beteiligte.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-            </div>
-            <div className="field"><label>Partner-Name</label><input className="input" value={form.partner} onChange={(e) => setForm({ ...form, partner: e.target.value })} /></div>
-            <div className="field"><label>Vertragsnummer</label><input className="input" value={form.vertragsnummer} onChange={(e) => setForm({ ...form, vertragsnummer: e.target.value })} /></div>
-            <div className="field"><label>Betrag (€)</label><input className="input" value={form.betrag} onChange={(e) => setForm({ ...form, betrag: e.target.value })} /></div>
-            <div className="field"><label>Intervall</label>
-              <select className="select" value={form.intervall} onChange={(e) => setForm({ ...form, intervall: e.target.value })}>
-                <option>monatlich</option><option>vierteljährlich</option><option>halbjährlich</option><option>jährlich</option><option>einmalig</option>
-              </select>
-            </div>
-            <div className="field"><label>Beginn</label><input type="date" className="input" value={form.beginn} onChange={(e) => setForm({ ...form, beginn: e.target.value })} /></div>
-            <div className="field"><label>Person</label>
-              <select className="select" value={form.personId} onChange={(e) => setForm({ ...form, personId: e.target.value })}>
-                <option value="">— allgemein —</option>{personen.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </div>
-            {activeType?.fields?.slice(0, 6).map((af) => (
-              <div className="field" key={af.key}>
-                <label>{af.label}</label>
-                {af.kind === "select" ? (
-                  <select className="select" value={form.zusatzdaten[af.key] || ""} onChange={(e) => setForm({ ...form, zusatzdaten: { ...form.zusatzdaten, [af.key]: e.target.value } })}>
-                    <option value="">—</option>{af.options.map((o) => <option key={o}>{o}</option>)}
-                  </select>
-                ) : (
-                  <input className="input" placeholder={af.placeholder} value={form.zusatzdaten[af.key] || ""} onChange={(e) => setForm({ ...form, zusatzdaten: { ...form.zusatzdaten, [af.key]: e.target.value } })} />
-                )}
-              </div>
-            ))}
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }
@@ -1017,7 +954,7 @@ export function LiquiditaetView({ personId }: { personId: number }) {
           <p className="page-sub">Offene Rechnungen, Ratenpläne, Vertragsfixkosten und bewilligte Leistungen</p>
         </div>
         <div className="toolbar">
-          <input className="input" style={{ width: 140 }} placeholder="Startsaldo €" value={saldo} onChange={(e) => setSaldo(e.target.value)} />
+          <input className="input num" style={{ width: 140 }} placeholder="Startsaldo €" value={saldo} onChange={(e) => setSaldo(e.target.value)} />
           <button className="btn btn-primary" onClick={load}>Berechnen</button>
         </div>
       </div>

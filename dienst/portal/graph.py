@@ -261,6 +261,12 @@ class Site:
             else:
                 raise
 
+    def delete(self, name: str, item_id: int) -> None:
+        if name not in self.list_ids and name in self.OPTIONAL_LISTS:
+            log.warning("Optionale Liste %s fehlt auf der Website – Löschung übersprungen", name)
+            return
+        self.g.request("DELETE", f"/sites/{self.id}/lists/{self.list_ids[name]}/items/{item_id}", ok404=True)
+
     def set_folder_fields(self, folder_path: str, fields: dict) -> int | None:
         """Setzt optionale Metadaten (z. B. Vertragsakte-Spalten) auf einen Ordner in Ablage."""
         fid = self.ensure_folder(folder_path)
@@ -331,3 +337,6 @@ class Site:
 
     def list_item_id(self, drive_item_id: str) -> int:
         return int(self.g.get(f"/drives/{self.drive_id}/items/{drive_item_id}/listItem", params={"$select": "id"})["id"])
+
+    def delete_drive_item(self, drive_item_id: str) -> None:
+        self.g.request("DELETE", f"/drives/{self.drive_id}/items/{drive_item_id}", ok404=True)
